@@ -40,7 +40,8 @@ jobs:
       - name: Test rules and UCI, assemble debug APK
         shell: bash
         run: |
-          ./gradlew --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build/gradle.log || {
+          ./gradlew --stacktrace --console=plain :app:test :app:assembleDebug 2>&1 | tee build/gradle.log || {
+            python3 tools/report-tests.py
             grep -E '^e: |error: |^> [^T]|^\* What went wrong|FAILED|^Build file|^Caused by:' build/gradle.log | head -10 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }

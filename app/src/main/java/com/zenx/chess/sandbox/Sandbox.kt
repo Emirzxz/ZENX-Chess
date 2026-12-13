@@ -55,22 +55,66 @@ data class Layout(
     }
 }
 
+enum class EditTool(val title: String) {
+    MOVE("Move"), SPAWN("Spawn Piece"), REMOVE("Remove Piece"), PATTERN("Edit pattern")
+}
+
+data class Snapshot(val board: Layout, val custom: Boolean, val illegal: Boolean)
+
 // The sandbox retains snapshots, not PGN moves. Nothing here mutates a standard Game.
 data class Sandbox(
     val board: Layout,
     val custom: Boolean = false,
     val illegal: Boolean = false,
-    private val past: List<Layout> = emptyList(),
-    private val future: List<Layout> = emptyList()
+    val tool: EditTool = EditTool.MOVE,
+    val selected: Int? = null,
+    val kind: Char = 'Q',
+    val spawnWhite: Boolean = true,
+    val promotionTarget: Int? = null,
+    private val past: List<Snapshot> = emptyList(),
+    private val future: List<Snapshot> = emptyList()
 ) {
     val canUndo get() = past.isNotEmpty()
     val canRedo get() = future.isNotEmpty()
-    fun applyEdit(next: Layout) = if (next==board) this else
-        copy(board=next,past=(past+board).takeLast(512),future=emptyList())
+    private val current get() = Snapshot(board,custom,illegal)
+    private fun restore(state: Snapshot) = copy(board=state.board,custom=state.custom,illegal=state.illegal,
+        tool=if (tool==EditTool.PATTERN && !state.custom) EditTool.MOVE else tool,
+        selected=null,promotionTarget=null)
+
+    private fun record(next: Snapshot) = if (next==current) this else
+        restore(next).copy(past=(past+current).takeLast(512),future=emptyList())
+    fun applyEdit(next: Layout) = record(current.copy(board=next))
     fun undo() = if (!canUndo) this else
-        copy(board=past.last(),past=past.dropLast(1),future=future+board)
+        restore(past.last()).copy(past=past.dropLast(1),future=future+current)
     fun redo() = if (!canRedo) this else
-        copy(board=future.last(),past=past+board,future=future.dropLast(1))
+        restore(future.last()).copy(past=past+current,future=future.dropLast(1))
+
+    fun choose(next: EditTool) = copy(tool=next,selected=null,promotionTarget=null)
+    fun allowIllegal(enabled: Boolean) = record(current.copy(illegal=enabled)).choose(EditTool.MOVE)
+    fun customMoves(enabled: Boolean) = record(current.copy(custom=enabled))
+        .choose(if (enabled) EditTool.PATTERN else EditTool.MOVE)
+
+    fun tap(i: Int): Sandbox {
+        if (i !in board.cells.indices || promotionTarget!=null) return this
+        when (tool) {
+            EditTool.SPAWN -> return applyEdit(board.spawn(i,if (spawnWhite) kind else kind.lowercaseChar()))
+            EditTool.REMOVE -> return applyEdit(board.remove(i))
+            else -> Unit
+        }
+        val from = selected ?: return if (board.cells[i]=='.') this else copy(selected=i)
+        if (from==i) return copy(selected=null)
+        if (tool==EditTool.PATTERN) return applyEdit(board.toggleJump(from,i)).copy(selected=from)
+        if (!illegal && board.standard?.legal.orEmpty().any { it.from==from && it.to==i && it.promotion.isNotEmpty() })
+            return copy(promotionTarget=i)
+        val moved = move(from,i)
+        return if (moved===this) copy(selected=i.takeIf { board.cells[it]!='.' }) else moved
+    }
+
+    fun promote(piece: Char): Sandbox {
+        val from = selected ?: return this
+        val dest = promotionTarget ?: return this
+        return move(from,dest,piece.toString())
+    }
 
     fun targets(from: Int): Set<Int> {
         val cells = board.cells

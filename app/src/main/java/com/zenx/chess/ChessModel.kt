@@ -60,8 +60,10 @@ class ChessModel(app: Application) : AndroidViewModel(app) {
         sandbox = null
         refresh()
     }
-    fun editSandbox(next: Sandbox) {
+    fun tapSandbox(square: Int) = editSandbox { tap(square) }
+    fun editSandbox(action: Sandbox.() -> Sandbox) {
         val previous = sandbox ?: return
+        val next = previous.action()
         sandbox = next
         // Changing tools or rules doesn't change the standard chess projection.
         if (previous.board.cells!=next.board.cells || previous.board.white!=next.board.white ||

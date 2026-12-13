@@ -10,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +34,7 @@ fun SandboxBoard(
             val x = boardColumn(i,flipped)
             val y = boardRow(i,flipped)
             val piece = board.cells[i]
+            val picked = selected==i
             val mark = if (pattern) Color(0xffffc354) else Color(0xff196a51)
             val tint = when {
                 selected==i -> Mint
@@ -40,7 +43,8 @@ fun SandboxBoard(
                 else -> Color(0xff588373)
             }
             Box(Modifier.absoluteOffset(side*x,side*y).size(side).background(tint)
-                .semantics { contentDescription="${square(i)} ${if (piece=='.') "empty" else piece.toString()}" }
+                .testTag("square-${square(i)}")
+                .semantics { this.selected = picked; contentDescription="${square(i)} ${if (piece=='.') "empty" else piece.toString()}" }
                 .clickable { onSquare(i) },contentAlignment=Alignment.Center) {
                 if (piece!='.') Piece(piece,Modifier.fillMaxSize(.9f))
                 if (i in targets) {

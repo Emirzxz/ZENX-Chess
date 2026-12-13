@@ -175,7 +175,7 @@ fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
                 Text("  ${pos.san(best)}",color=Mint,fontWeight=FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 if (study) TextButton({
-                    if (editor!=null) vm.editSandbox(editor.playStandard(best)) else vm.play(best)
+                    if (editor!=null) vm.editSandbox { playStandard(best) } else vm.play(best)
                 }) { Text("Play move") }
             }
             if (a.best!=null && main?.cp==null) Text("No evaluation supplied by Stockfish.",color=Muted,fontSize=12.sp)
