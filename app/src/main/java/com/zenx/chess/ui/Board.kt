@@ -42,8 +42,8 @@ fun BoardPanel(vm: ChessModel, modifier: Modifier) {
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))) {
             val unit = maxWidth / 8
             val targets = p.legal.filter { it.from==vm.selected }.map { it.to }
-            fun x(i: Int) = if (s.flipped) 7-i%8 else i%8
-            fun y(i: Int) = if (s.flipped) i/8 else 7-i/8
+            fun x(i: Int) = boardColumn(i,s.flipped)
+            fun y(i: Int) = boardRow(i,s.flipped)
             val last = g.last
             var previous by remember { mutableStateOf(g) }
             val travel = remember { Animatable(1f) }
@@ -88,20 +88,23 @@ fun BoardPanel(vm: ChessModel, modifier: Modifier) {
                     Piece(cell,offset.zIndex(if(moving) 2f else 1f).then(motion).padding(unit*.045f))
                 }
             }
+            if (vm.arrows) {
+                MoveArrows(vm.analysis.recommendations(p),s.flipped,Modifier.matchParentSize().zIndex(3f))
+            }
         }
         Player(vm,!s.flipped)
         if (s.mode==Mode.STUDY) {
-            val v = vm.analysis.lines.firstOrNull()
+            val v = vm.analysis.main
             val fraction = when {
                 g.outcome=="1-0" -> 1f
                 g.outcome=="0-1" -> 0f
-                v==null -> .5f
+                v?.cp==null -> .5f
                 v.mate -> if (v.cp>0) 1f else 0f
                 else -> .5f+.48f*tanh(v.cp/550f)
             }
             val amount by animateFloatAsState(fraction,label="White evaluation")
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xff394442))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(amount).background(light))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(amount).background(if (v?.cp==null && g.outcome=="*") Color.Transparent else light))
             }
         }
     }
@@ -120,7 +123,13 @@ private fun Player(vm: ChessModel, white: Boolean) {
         Spacer(Modifier.weight(1f))
         if (turn) {
             Box(Modifier.size(6.dp).background(Mint,CircleShape))
-            Text("  "+if (bot && vm.thinking) "Thinking…" else s.game.status, color=Mint,fontSize=12.sp)
+            Text("  "+if (bot) vm.analysis.status.label else s.game.status, color=Mint,fontSize=12.sp)
         } else if (!white && s.game.outcome!="*") Text(s.game.status,color=Mint,fontSize=12.sp)
+        else if (s.mode==Mode.STUDY && s.game.outcome=="*") {
+            val a=vm.analysis
+            val move=s.game.position.legal.find { it.uci==a.recommendation }
+            val summary=listOfNotNull(a.status.label,move?.let { s.game.position.san(it) },a.main?.score)
+            Text(summary.joinToString("  ·  "),color=if (a.error==null) Mint else MaterialTheme.colorScheme.error,fontSize=12.sp)
+        }
     }
 }

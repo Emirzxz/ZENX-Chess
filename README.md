@@ -16,6 +16,14 @@ Offline Android chessboard and analysis workspace. Kotlin, Jetpack Compose, Mate
 - The current timeline, cursor and settings autosave privately. **⋮ → Save game** creates a separate dated snapshot. Open/delete snapshots under **Saved games**. **Import / export** accepts text or a file and exports via Android’s document picker. Choose PGN for moves to the current cursor, FEN for the displayed position.
 - Standard chess only. Single-game mainline SAN PGN including FEN starts, up to 200,000 characters / 2,048 plies on import. Comments, annotations, variations and descriptive headers are not preserved. FEN uses six fields. Repetition and the 50-move rule are adjudicated automatically rather than requiring a claim. There is no clock or online play.
 
+## Reading Stockfish responses
+
+The engine panel reports **Initializing** during the UCI handshake, **Thinking** during search, **Ready** after a valid `bestmove`, **Stopped** when inactive and **Error** on failure. It shows depth and nodes/second when available. A dash means no score was supplied. In computer games, **Last reply** refers to the position just searched, not a recommendation for your turn.
+
+**Arrows** toggles a device-local preference without restarting a search. The primary recommendation is a thick mint arrow. Smaller arrows match the colored PV labels (up to five lines in analysis mode). During search the first PV supplies the tentative best move; final `bestmove` takes precedence. The app maps legal moves to the board itself, including the king’s castling move and the pawn’s destination on en passant. Promotions sharing a path are offset; the SAN line identifies each promoted piece. Changing the position clears the overlay immediately. No arrows are shown during local play or after a computer move has been applied.
+
+On a timeout, disconnect or invalid final move the app closes the engine and retries the same request once. A second failure leaves the error and a manual restart button visible. If analysis is present but an arrow is absent, check **Arrows**, the current position and PV first: a missing overlay does not trigger a restart.
+
 ## Build
 
 Linux or macOS with Bash, curl, shasum, tar, JDK 17 and the Android SDK. Set `ANDROID_HOME` (or `sdk.dir` in `local.properties`). Use the checked-in Gradle 8.11.1 wrapper; Android Gradle Plugin 8.10.1 and Kotlin 2.1.21 are pinned.
@@ -44,7 +52,7 @@ Before release, test on real ARM64 devices including API 26 and a modern 16 KB p
 ## Architecture and licensing
 
 - `chess/`: immutable board positions, legal move generation, check detection, FEN, SAN, PGN and branching game timeline.
-- `engine/`: one process and serialized I/O worker. `uci`/`isready` handshake, bounded search, stale request cancellation, `stop`/`bestmove` synchronization, throttled updates, one engine thread and 16 MiB hash (NNUE needs additional memory). The child shuts down on background and is recreated on demand.
+- `engine/`: one process and serialized I/O worker. `uci`/`isready` handshake, bounded search, stale request cancellation, `stop`/`bestmove` synchronization, live PV updates, one engine thread and 16 MiB hash (NNUE needs additional memory). The child shuts down on background and is recreated on demand.
 - `ChessModel.kt`, `data/`: lifecycle, mode selection, engine results, app-private snapshots and document I/O. `ui/`: responsive board, controls, history, engine lines and dialogs.
 
 ZENX Chess is licensed under [GPL-3.0](LICENSE), without warranty. See [notices](app/src/main/assets/NOTICE), [Stockfish authors](app/src/main/assets/AUTHORS) and **About & licenses**. Stockfish © 2004–2026 the Stockfish developers, GPL-3.0-or-later. [Official release sf_19](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19), [source commit edb0d9d](https://github.com/official-stockfish/Stockfish/tree/edb0d9db6731067ec50ce619ff372b463bc4dd5d). Stockfish is unmodified. No engine executable or NNUE weights are checked into Git.

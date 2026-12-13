@@ -34,8 +34,15 @@ class ChessModel(app: Application) : AndroidViewModel(app) {
         private set
     var analysis by mutableStateOf(Analysis())
         private set
-    var thinking by mutableStateOf(false)
+    var lastReply by mutableStateOf<Pair<Position,Analysis>?>(null)
         private set
+    private val display = app.getSharedPreferences("display", android.content.Context.MODE_PRIVATE)
+    var arrows by mutableStateOf(display.getBoolean("arrows",true))
+        private set
+    fun toggleArrows() {
+        arrows = !arrows
+        display.edit().putBoolean("arrows",arrows).apply()
+    }
     private var active = false
     private var serial = 0
     val opponent get() = state.mode==Mode.BOT && state.humanWhite!=state.game.position.white
@@ -47,27 +54,30 @@ class ChessModel(app: Application) : AndroidViewModel(app) {
         if (!value) {
             serial++
             engine.restart()
-            thinking=false
+            analysis=Analysis()
         } else refresh()
     }
     private fun refresh() {
         val id = ++serial
         engine.stop()
         analysis=Analysis()
-        thinking=false
+        lastReply=null
         val g = state.game
         if (!active || busy || g.outcome!="*" || when(state.mode) {
             Mode.LOCAL -> true
             Mode.BOT -> !opponent || reviewing
             Mode.STUDY -> !state.enabled
         }) return
-        thinking=true
+        analysis=Analysis(status=EngineStatus.INITIALIZING)
         engine.search(g,state.limits,opponent) { result ->
             viewModelScope.launch {
                 if (serial!=id) return@launch
                 analysis=result
-                thinking=result.best==null && result.error==null
-                if (result.best!=null && opponent) play(g.position.legal.first { it.uci==result.best })
+                if (result.best!=null && opponent) {
+                    play(g.position.legal.first { it.uci==result.best })
+                    // Keep the reply for the panel only, never for the new board overlay.
+                    lastReply=g.position to result
+                }
             }
         }
     }

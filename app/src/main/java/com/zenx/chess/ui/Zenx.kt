@@ -138,37 +138,41 @@ private fun Controls(vm: ChessModel, open: (Sheet)->Unit) {
 @Composable
 private fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
     val s=vm.state
-    val a=vm.analysis
-    val main=a.lines.firstOrNull()
+    val previous=vm.lastReply
+    val a=previous?.second ?: vm.analysis
+    val main=a.main
     val study=s.mode==Mode.STUDY
     Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(14.dp)).padding(horizontal=12.dp,vertical=6.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Icon(Icons.Rounded.Memory,null,tint=Mint)
             Column(Modifier.padding(start=8.dp).weight(1f)) {
                 Text("Stockfish 19",fontWeight=FontWeight.Bold,fontSize=15.sp)
-                Text(when {
-                    a.error!=null -> "Offline"
-                    main!=null -> "Depth ${main.depth}  ·  ${main.nps/1000} kN/s"
-                    vm.thinking -> "Calculating…"
-                    study && !s.enabled -> "Paused"
-                    else -> "1 thread  ·  16 MB hash"
-                },fontSize=11.sp,color=Muted)
+                Text(a.status.label, fontSize=13.sp, color=if (a.error==null) Mint else scheme.error)
             }
             Tool(Icons.Rounded.Tune,"Engine settings") { open(Sheet.ENGINE) }
             if (study) Switch(s.enabled,{vm.change(s.copy(enabled=it))})
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            val metrics = listOfNotNull(main?.depth?.let { "Depth $it" }, main?.nps?.let { "%,d N/s".format(it) })
+            Text(metrics.joinToString("  ·  "),Modifier.weight(1f),color=Muted,fontSize=12.sp)
+            FilterChip(vm.arrows,vm::toggleArrows,{ Text("Arrows") },leadingIcon={
+                Icon(Icons.Rounded.NorthEast,null,Modifier.size(16.dp))
+            })
+        }
+        a.retryNotice?.let { Text(it,color=Muted,fontSize=13.sp) }
         if (a.error!=null) {
-            Text("Stockfish could not run. Check ARM64 support or switch to two players.",color=scheme.error,fontSize=13.sp)
+            Text(a.error,color=scheme.error,fontSize=13.sp)
             TextButton({vm.restart()}) { Text("Restart engine") }
-        } else if (study && s.enabled) {
-            val pos=s.game.position
-            val best=pos.legal.find { it.uci==(a.best ?: main?.moves?.firstOrNull()) }
+        } else {
+            val pos=previous?.first ?: s.game.position
+            val best=pos.legal.find { it.uci==a.recommendation }
             if (best!=null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("Best move",color=Muted,fontSize=13.sp)
+                Text(if (previous!=null) "Last reply" else "Best move",color=Muted,fontSize=13.sp)
                 Text("  ${pos.san(best)}",color=Mint,fontWeight=FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                TextButton({vm.play(best)}) { Text("Play move") }
+                if (study) TextButton({vm.play(best)}) { Text("Play move") }
             }
+            if (a.best!=null && main?.cp==null) Text("No evaluation supplied by Stockfish.",color=Muted,fontSize=12.sp)
             for (line in a.lines) key(pos,line.rank) {
                 val san by produceState("",pos,line.moves) {
                     value = withContext(Dispatchers.Default) {
@@ -184,8 +188,9 @@ private fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
                     }
                 }
                 Row(Modifier.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text("PV${line.rank}  ",color=pvColor(line.rank),fontSize=12.sp,fontWeight=FontWeight.Bold)
                     Text(line.score,Modifier.widthIn(min=62.dp).background(Color(0xff243a32),RoundedCornerShape(5.dp)).padding(5.dp),
-                        fontSize=13.sp,color=Mint,fontFamily=FontFamily.Monospace)
+                        fontSize=13.sp,color=pvColor(line.rank),fontFamily=FontFamily.Monospace)
                     Text(san,Modifier.padding(start=10.dp).horizontalScroll(rememberScrollState()),maxLines=1,fontSize=14.sp)
                 }
             }
