@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.zenx.chess.chess.*
 import com.zenx.chess.data.*
 import com.zenx.chess.engine.*
+import com.zenx.chess.sandbox.Layout
+import com.zenx.chess.sandbox.Sandbox
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -43,6 +45,32 @@ class ChessModel(app: Application) : AndroidViewModel(app) {
         arrows = !arrows
         display.edit().putBoolean("arrows",arrows).apply()
     }
+    var sandbox by mutableStateOf<Sandbox?>(null)
+        private set
+    var sandboxAnalysis by mutableStateOf(true)
+        private set
+
+    fun enterSandbox() {
+        deselect()
+        sandbox = Sandbox(Layout.from(state.game.position))
+        sandboxAnalysis = true
+        refresh()
+    }
+    fun exitSandbox() {
+        sandbox = null
+        refresh()
+    }
+    fun editSandbox(next: Sandbox) {
+        val previous = sandbox ?: return
+        sandbox = next
+        // Changing tools or rules doesn't change the standard chess projection.
+        if (previous.board.cells!=next.board.cells || previous.board.white!=next.board.white ||
+            previous.board.historyFields!=next.board.historyFields) refresh()
+    }
+    fun changeSandboxAnalysis(on: Boolean) {
+        sandboxAnalysis = on
+        refresh()
+    }
     private var active = false
     private var serial = 0
     val opponent get() = state.mode==Mode.BOT && state.humanWhite!=state.game.position.white
@@ -62,18 +90,25 @@ class ChessModel(app: Application) : AndroidViewModel(app) {
         engine.stop()
         analysis=Analysis()
         lastReply=null
-        val g = state.game
-        if (!active || busy || g.outcome!="*" || when(state.mode) {
-            Mode.LOCAL -> true
-            Mode.BOT -> !opponent || reviewing
-            Mode.STUDY -> !state.enabled
-        }) return
+        if (!active || busy) return
+        val editor = sandbox
+        val computerTurn = editor==null && opponent
+        val g = if (editor!=null) {
+            if (!sandboxAnalysis) return
+            // Never fall back to the live game if a custom layout is incompatible.
+            Game(editor.board.standard ?: return)
+        } else {
+            if (state.mode==Mode.LOCAL || state.mode==Mode.BOT && (!computerTurn || reviewing) ||
+                state.mode==Mode.STUDY && !state.enabled) return
+            state.game
+        }
+        if (g.outcome!="*") return
         analysis=Analysis(status=EngineStatus.INITIALIZING)
-        engine.search(g,state.limits,opponent) { result ->
+        engine.search(g,state.limits,computerTurn) { result ->
             viewModelScope.launch {
                 if (serial!=id) return@launch
                 analysis=result
-                if (result.best!=null && opponent) {
+                if (result.best!=null && computerTurn) {
                     play(g.position.legal.first { it.uci==result.best })
                     // Keep the reply for the panel only, never for the new board overlay.
                     lastReply=g.position to result

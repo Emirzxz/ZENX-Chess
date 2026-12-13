@@ -14,7 +14,16 @@ Offline Android chessboard and analysis workspace. Kotlin, Jetpack Compose, Mate
 - Tap the mode name to analyze, play either color against the engine (skill 0–20), or pass the device between two players. Use the current position or start over. Undo into a computer turn pauses automatic replies so you can go back again, redo, or resume there.
 - **Analysis** searches the current board automatically. Positive scores favor White. The light fraction is a nonlinear indication of advantage, not a win probability. `M` means mate. Scroll PVs horizontally (first 16 plies in SAN), or play the recommended move. Settings control depth, time per position (the first limit wins), number of lines and opponent skill. Analysis uses full strength independent of opponent skill.
 - The current timeline, cursor and settings autosave privately. **⋮ → Save game** creates a separate dated snapshot. Open/delete snapshots under **Saved games**. **Import / export** accepts text or a file and exports via Android’s document picker. Choose PGN for moves to the current cursor, FEN for the displayed position.
-- Standard chess only. Single-game mainline SAN PGN including FEN starts, up to 200,000 characters / 2,048 plies on import. Comments, annotations, variations and descriptive headers are not preserved. FEN uses six fields. Repetition and the 50-move rule are adjudicated automatically rather than requiring a claim. There is no clock or online play.
+- Standard game files: single-game mainline SAN PGN including FEN starts, up to 200,000 characters / 2,048 plies on import. Comments, annotations, variations and descriptive headers are not preserved. FEN uses six fields. Repetition and the 50-move rule are adjudicated automatically rather than requiring a claim. There is no clock or online play.
+
+## Custom Sandbox
+
+Open **⋮ → Custom Sandbox** or tap the mode name → **Custom Sandbox**. The sandbox starts with a copy of the displayed position, never writes to the saved game, and runs entirely offline. Back or **Return to standard chess** discards the temporary workspace after confirmation.
+
+- **Spawn Piece**: select White or Black and a rook, knight, bishop, queen or pawn. Tap to place or replace. **Remove Piece** removes any occupant. Kings can only be moved, removed or restored via undo/reset, never spawned. **Clear Board** empties all 64 cells. **Reset Board** restores the opening arrangement. Both preserve your jump definitions. Undo/redo covers board edits, side changes and patterns (512 actions).
+- **Move** uses standard legal moves on compatible layouts. **Allow Illegal Moves** overrides movement rules: choose either side and relocate to any other square, jumping blockers or taking a friendly piece. Only the selected piece moves. Use Spawn to promote manually in free mode. Tap the side label to change the side to move.
+- **Custom Moves** opens the pattern editor. Select a piece, then tap destinations to toggle relative jumps. Example: choose the rook on a1 and tap c3 to add a two-file, two-rank jump to all white rooks. Tap **Done editing** and try a1 → c3. Jumps work even on kingless boards. They ignore blockers and turn order but require an empty or opposing destination. Offsets use files and ranks, not screen orientation. Turn off unrestricted movement to test just your patterns plus ordinary moves.
+- The compatibility gate checks kings, pawn placement, material and promotion budgets, check constraints and standard FEN parsing. It checks structural compatibility, not proof of reachability from the initial position. Manual edits discard castling and en passant rights. On rejection the app clears results and stops analysis; fixing or undoing the edit resumes standard analysis unless manually paused. Terminal positions need no search. **Stockfish only analyzes standard chess**, never the extra jump rules. Playing an engine move modifies only the sandbox.
 
 ## Reading Stockfish responses
 
@@ -52,6 +61,7 @@ Before release, test on real ARM64 devices including API 26 and a modern 16 KB p
 ## Architecture and licensing
 
 - `chess/`: immutable board positions, legal move generation, check detection, FEN, SAN, PGN and branching game timeline.
+- `sandbox/`: independent editable cells, relative jump rules, undo/redo and the compatibility boundary. `ui/SandboxBoard.kt` draws raw cells without requiring a legal position.
 - `engine/`: one process and serialized I/O worker. `uci`/`isready` handshake, bounded search, stale request cancellation, `stop`/`bestmove` synchronization, live PV updates, one engine thread and 16 MiB hash (NNUE needs additional memory). The child shuts down on background and is recreated on demand.
 - `ChessModel.kt`, `data/`: lifecycle, mode selection, engine results, app-private snapshots and document I/O. `ui/`: responsive board, controls, history, engine lines and dialogs.
 

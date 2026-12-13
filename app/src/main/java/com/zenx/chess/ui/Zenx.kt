@@ -40,6 +40,7 @@ fun Zenx(vm: ChessModel) {
         var dialog by remember { mutableStateOf<Sheet?>(null) }
         Scaffold(snackbarHost={ SnackbarHost(snack) }) { padding ->
             if (vm.busy) Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { CircularProgressIndicator() }
+            else if (vm.sandbox!=null) SandboxScreen(vm,Modifier.padding(padding))
             else BoxWithConstraints(Modifier.padding(padding).fillMaxSize().padding(horizontal=12.dp)) {
                 val open: (Sheet)->Unit = { dialog=it }
                 if (maxWidth>650.dp && maxWidth>maxHeight) {
@@ -78,6 +79,7 @@ private fun Header(vm: ChessModel, open: (Sheet)->Unit) {
             Tool(Icons.Rounded.MoreVert,"Game menu") { menu=true }
             DropdownMenu(menu,{ menu=false }) {
                 fun action(block: ()->Unit) { menu=false; block() }
+                DropdownMenuItem({Text("Custom Sandbox")},{ action { vm.enterSandbox() } })
                 DropdownMenuItem({Text("New game")},{ action { open(Sheet.RESET) } })
                 DropdownMenuItem({Text("Save game")},{ action { vm.save() } })
                 DropdownMenuItem({Text("Saved games")},{ action { open(Sheet.LIBRARY) } })
@@ -136,12 +138,13 @@ private fun Controls(vm: ChessModel, open: (Sheet)->Unit) {
 }
 
 @Composable
-private fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
+fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
+    val editor=vm.sandbox
     val s=vm.state
     val previous=vm.lastReply
     val a=previous?.second ?: vm.analysis
     val main=a.main
-    val study=s.mode==Mode.STUDY
+    val study=editor!=null || s.mode==Mode.STUDY
     Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(14.dp)).padding(horizontal=12.dp,vertical=6.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Icon(Icons.Rounded.Memory,null,tint=Mint)
@@ -150,7 +153,8 @@ private fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
                 Text(a.status.label, fontSize=13.sp, color=if (a.error==null) Mint else scheme.error)
             }
             Tool(Icons.Rounded.Tune,"Engine settings") { open(Sheet.ENGINE) }
-            if (study) Switch(s.enabled,{vm.change(s.copy(enabled=it))})
+            if (editor!=null) Switch(vm.sandboxAnalysis,vm::changeSandboxAnalysis)
+            else if (study) Switch(s.enabled,{vm.change(s.copy(enabled=it))})
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
             val metrics = listOfNotNull(main?.depth?.let { "Depth $it" }, main?.nps?.let { "%,d N/s".format(it) })
@@ -164,13 +168,15 @@ private fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
             Text(a.error,color=scheme.error,fontSize=13.sp)
             TextButton({vm.restart()}) { Text("Restart engine") }
         } else {
-            val pos=previous?.first ?: s.game.position
+            val pos=if (editor!=null) editor.board.standard ?: return@Column else previous?.first ?: s.game.position
             val best=pos.legal.find { it.uci==a.recommendation }
             if (best!=null) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(if (previous!=null) "Last reply" else "Best move",color=Muted,fontSize=13.sp)
                 Text("  ${pos.san(best)}",color=Mint,fontWeight=FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                if (study) TextButton({vm.play(best)}) { Text("Play move") }
+                if (study) TextButton({
+                    if (editor!=null) vm.editSandbox(editor.playStandard(best)) else vm.play(best)
+                }) { Text("Play move") }
             }
             if (a.best!=null && main?.cp==null) Text("No evaluation supplied by Stockfish.",color=Muted,fontSize=12.sp)
             for (line in a.lines) key(pos,line.rank) {

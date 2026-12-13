@@ -38,6 +38,9 @@ fun Dialogs(vm: ChessModel, dialog: Sheet?, show: (Sheet?)->Unit) {
     }
     when (dialog) {
         Sheet.GAME, Sheet.RESET -> DialogBox(if(dialog==Sheet.RESET) "New game" else "Game mode",close) {
+            if (dialog==Sheet.GAME) OutlinedButton({close();vm.enterSandbox()},Modifier.fillMaxWidth()) {
+                Text("Custom Sandbox")
+            }
             var mode by remember { mutableStateOf(s.mode) }
             var white by remember { mutableStateOf(s.humanWhite) }
             var skill by remember { mutableIntStateOf(s.limits.skill) }
