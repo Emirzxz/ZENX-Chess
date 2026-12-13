@@ -11,8 +11,8 @@ android {
         applicationId = "com.zenx.chess"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("zenxCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("zenxVersion").getOrElse("1.0.0")
         ndk { abiFilters += "arm64-v8a" }
     }
     testOptions.unitTests {

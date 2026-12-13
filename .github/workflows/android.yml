@@ -5,14 +5,37 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Serialize version selection and publication for main without cancelling a running release.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Select next unused semantic version
+        id: version
+        run: |
+          set -euo pipefail
+          last=$(git tag -l 'v1.0.*' | sed -nE 's/^v1\.0\.([0-9]+)$/\1/p' | sort -n | tail -1)
+          version="1.0.$(( ${last:--1} + 1 ))"
+          tag="v$version"
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            tag="$tag-rc.$GITHUB_RUN_NUMBER"
+          elif git tag --points-at HEAD | grep -Eq '^v1\.0\.[0-9]+$'; then
+            echo '::error::This commit has already been released.'; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -37,10 +60,10 @@ jobs:
           curl -fsSL --retry 3 https://github.com/official-stockfish/networks/raw/master/nn-1a298aa575a0.nnue -o "$net"
           echo "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2  $net" | sha256sum -c -
           tar czf build/corresponding-source.tar.gz -C build/source .
-      - name: Test rules and UCI, assemble debug APK
+      - name: Run full Gradle suite and assemble both APKs
         shell: bash
         run: |
-          ./gradlew --stacktrace --console=plain :app:test :app:assembleDebug 2>&1 | tee build/gradle.log || {
+          ./gradlew --stacktrace --console=plain -PzenxVersion="$VERSION" -PzenxCode="$GITHUB_RUN_NUMBER" test :app:assembleDebug :app:assembleRelease 2>&1 | tee build/gradle.log || {
             python3 tools/report-tests.py
             grep -E '^e: |error: |^> [^T]|^\* What went wrong|FAILED|^Build file|^Caused by:' build/gradle.log | head -10 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
@@ -52,6 +75,20 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user
           timeout 90 python3 tools/check-android-engine.py || { echo '::error::ARM64 UCI smoke test failed'; exit 1; }
+      - name: Require complete test reports (including both UI suites)
+        run: python3 tools/verify-tests.py
+      - name: Sign and validate the release binary
+        env:
+          SIGNING_STORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.ZENX_STORE_BASE64 || '' }}
+          SIGNING_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ZENX_STORE_PASSWORD || '' }}
+          SIGNING_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ZENX_KEY_ALIAS || '' }}
+        run: bash tools/package-apk.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-distribution
+          if-no-files-found: error
+          path: build/distribution/
+          compression-level: 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ZENX-Chess-arm64-debug
@@ -59,9 +96,78 @@ jobs:
           path: |
             app/build/outputs/apk/debug/*.apk
             build/corresponding-source.tar.gz
-      - if: failure()
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports
-          path: app/build/reports
+          path: |
+            app/build/reports/tests
+            app/build/test-results
           if-no-files-found: ignore
+
+  publish:
+    needs: apk
+    if: >-
+      success() && (github.ref == 'refs/heads/main' ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/arena/') &&
+      startsWith(github.event.head_commit.message, 'Release candidate: ')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.apk.outputs.version }}
+      TAG: ${{ needs.apk.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-distribution
+      - name: Check transferred files and reserve a fresh release name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s "ZENX-Chess-v$VERSION.apk"
+          test -s corresponding-source.tar.gz
+          sha256sum -c SHA256SUMS
+          unzip -tq "ZENX-Chess-v$VERSION.apk"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$TAG" <<<"$refs" || grep -Fxq "$TAG" <<<"$releases"; then
+            echo "::error::Refusing to change existing tag or release $TAG"
+            exit 1
+          fi
+      - name: Stage APK, checksums and GPL source as an unpublished draft
+        id: draft
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          token: ${{ github.token }}
+          draft: true
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: ZENX Chess ${{ env.TAG }}
+          generate_release_notes: true
+          body_path: notes.md
+          overwrite_files: false
+          fail_on_unmatched_files: true
+          files: |
+            ZENX-Chess-v${{ env.VERSION }}.apk
+            corresponding-source.tar.gz
+            SHA256SUMS
+      - name: Verify uploaded bytes before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          gh api "$endpoint" > draft.json
+          jq -e --arg tag "$TAG" '.draft and .tag_name == $tag' draft.json
+          for file in "ZENX-Chess-v$VERSION.apk" corresponding-source.tar.gz SHA256SUMS; do
+            sha=$(sha256sum "$file" | cut -d' ' -f1)
+            jq -e --arg name "$file" --arg digest "sha256:$sha" --argjson size "$(stat -c%s "$file")" \
+              'any(.assets[]; .state=="uploaded" and .name==$name and .digest==$digest and .size==$size and .size>0)' draft.json
+          done
+          gh api --method PATCH "$endpoint" -F draft=false > published.json
+          jq -er --arg apk "ZENX-Chess-v$VERSION.apk" 'select(.draft==false) | .assets[] | select(.name==$apk) | .browser_download_url' published.json >> "$GITHUB_STEP_SUMMARY"

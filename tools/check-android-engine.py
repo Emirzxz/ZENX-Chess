@@ -2,8 +2,9 @@
 from pathlib import Path
 import subprocess
 import zipfile
+import sys
 
-with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as apk:
+with zipfile.ZipFile(sys.argv[1] if len(sys.argv)>1 else 'app/build/outputs/apk/debug/app-debug.apk') as apk:
     engine = Path('build/android-stockfish')
     engine.write_bytes(apk.read('lib/arm64-v8a/libstockfish.so'))
     engine.chmod(0o755)

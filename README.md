@@ -2,6 +2,14 @@
 
 Offline Android chessboard and analysis workspace. Kotlin, Jetpack Compose, Material 3 and **Stockfish 19** over UCI. Android 8.0+ (API 26), target/compile SDK 36, **arm64-v8a only**. No account, Internet permission, external storage permission or remote analysis service.
 
+## Download and releases
+
+Download the `ZENX-Chess-vX.X.X.apk` asset from [GitHub Releases](https://github.com/Emirzxz/ZENX-Chess/releases). The APK is for ARM64 devices only. Verify it with the accompanying SHA256SUMS. Keep the matching `corresponding-source.tar.gz` alongside the APK when redistributing.
+
+**Signing:** by default CI signs with a new RSA key in the temporary runner directory. This produces an installable, non-debuggable APK but **does not support in-place updates** between signing keys. Export games before uninstalling an older version. For a stable update identity configure all three Actions secrets before your first stable build: `ZENX_STORE_BASE64` (base64 PKCS12), `ZENX_STORE_PASSWORD` (store and key password) and `ZENX_KEY_ALIAS`. Back up the signing key securely. The workflow only supplies these to the main signing step. A partially configured key fails the build.
+
+Successful main builds select the next unused `v1.0.x` patch version and embed the Actions run number as Android version code. Production publication is serialized and refuses existing releases, tags or previously released commits. Normal branch pushes only test and upload artifacts; an explicit `Release candidate: ` commit subject on an `arena/` branch exercises the publication path with an isolated `-rc.<run>` prerelease and a one-build key. Only the publishing job has `contents: write`. Assets are staged in a draft and their uploaded sizes and SHA-256 digests verified before publication. Inspect any failed draft before retrying; the workflow never overwrites previous releases.
+
 ## Get the debug APK
 
 1. Open [Actions → Android](https://github.com/Emirzxz/ZENX-Chess/actions/workflows/android.yml), select the latest successful run on the desired branch and download **ZENX-Chess-arm64-debug** while signed in. Pushes to `main` and `arena/**` trigger builds. Once the workflow exists on the default branch, **Run workflow** also works.
@@ -20,7 +28,7 @@ Offline Android chessboard and analysis workspace. Kotlin, Jetpack Compose, Mate
 
 Open **⋮ → Custom Sandbox** or tap the mode name → **Custom Sandbox**. The sandbox starts with a copy of the displayed position, never writes to the saved game, and runs entirely offline. Back or **Return to standard chess** discards the temporary workspace after confirmation.
 
-- **Spawn Piece**: select White or Black and a rook, knight, bishop, queen or pawn. Tap to place or replace. **Remove Piece** removes any occupant. Kings can only be moved, removed or restored via undo/reset, never spawned. **Clear Board** empties all 64 cells. **Reset Board** restores the opening arrangement. Both preserve your jump definitions. Undo/redo covers board edits, side changes and patterns (512 actions).
+- **Spawn Piece**: select White or Black and a rook, knight, bishop, queen or pawn. Tap to place or replace. **Remove Piece** removes any occupant. Kings can only be moved, removed or restored via undo/reset, never spawned. **Clear Board** empties all 64 cells. **Reset Board** restores the opening arrangement. Both preserve your jump definitions. Undo/redo covers board edits, side changes, both rule toggles and patterns (512 actions).
 - **Move** uses standard legal moves on compatible layouts. **Allow Illegal Moves** overrides movement rules: choose either side and relocate to any other square, jumping blockers or taking a friendly piece. Only the selected piece moves. Use Spawn to promote manually in free mode. Tap the side label to change the side to move.
 - **Custom Moves** opens the pattern editor. Select a piece, then tap destinations to toggle relative jumps. Example: choose the rook on a1 and tap c3 to add a two-file, two-rank jump to all white rooks. Tap **Done editing** and try a1 → c3. Jumps work even on kingless boards. They ignore blockers and turn order but require an empty or opposing destination. Offsets use files and ranks, not screen orientation. Turn off unrestricted movement to test just your patterns plus ordinary moves.
 - The compatibility gate checks kings, pawn placement, material and promotion budgets, check constraints and standard FEN parsing. It checks structural compatibility, not proof of reachability from the initial position. Manual edits discard castling and en passant rights. On rejection the app clears results and stops analysis; fixing or undoing the edit resumes standard analysis unless manually paused. Terminal positions need no search. **Stockfish only analyzes standard chess**, never the extra jump rules. Playing an engine move modifies only the sandbox.
@@ -49,12 +57,12 @@ First build requires network access for Gradle, Google Maven, Maven Central and 
 ```sh
 # Linux x86_64: include real UCI integration tests
 bash tools/stockfish.sh linux
-STOCKFISH="$PWD/build/stockfish" ./gradlew :app:testDebugUnitTest :app:assembleDebug
+STOCKFISH="$PWD/build/stockfish" ./gradlew test :app:assembleDebug :app:assembleRelease
 # Requires qemu-aarch64 and Python 3
 timeout 90 python3 tools/check-android-engine.py
 ```
 
-Set `STOCKFISH` to a compatible host executable elsewhere. Without it the UCI test returns early locally; CI requires it. Tests cover reference perft counts, special moves, FEN, PGN, timeline branching, draws, mate, evaluation perspective, multiple PVs and engine restart. CI also checks the signature, compares the APK's executable byte-for-byte to the verified binary and runs a UCI mate-in-one against that executable using QEMU. QEMU is not an Android device test.
+Set `STOCKFISH` to a compatible host executable elsewhere. Without it the UCI test returns early locally; CI requires it. The Compose tests launch MainActivity on Robolectric Android 14, open the sandbox, tap the real board, and compare displayed cells with the ViewModel. CI requires non-skipped tests for debug and release. Tests cover reference perft counts, special moves, FEN, PGN, timeline branching, draws, mate, evaluation perspective, multiple PVs and engine restart. CI also checks the signature, compares the APK's executable byte-for-byte to the verified binary and runs a UCI mate-in-one against that executable using QEMU. QEMU is not an Android device test.
 
 Before release, test on real ARM64 devices including API 26 and a modern 16 KB page device: verify startup, selection and promotion, switching sides, scrolling, landscape, save/relaunch, file picker round trips, background/foreground and CPU use. If the engine cannot launch, try **⋮ → Engine settings → Restart engine** or switch to local play. The app does not fabricate scores or moves.
 
