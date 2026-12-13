@@ -15,8 +15,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3.2.2
-      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Set up Android SDK on the hosted runner
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' || { echo '::error::Android SDK installation failed'; exit 1; }
       - uses: gradle/actions/setup-gradle@v4.4.2
       - name: Verify official Stockfish archives and prepare corresponding source
         run: |
@@ -32,7 +33,12 @@ jobs:
           echo "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2  $net" | sha256sum -c -
           tar czf build/corresponding-source.tar.gz -C build/source .
       - name: Test rules and UCI, assemble debug APK
-        run: ./gradlew --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug
+        shell: bash
+        run: |
+          ./gradlew --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build/gradle.log || {
+            grep -E '^e: |error: |^> |^\* What went wrong|FAILED|^Build file|^Caused by:' build/gradle.log | head -25 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
       - name: Check packaged executable
         run: unzip -p app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libstockfish.so | cmp - app/src/main/jniLibs/arm64-v8a/libstockfish.so
       - uses: actions/upload-artifact@v4.6.2
