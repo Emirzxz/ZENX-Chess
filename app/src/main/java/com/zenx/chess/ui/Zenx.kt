@@ -43,8 +43,9 @@ fun Zenx(vm: ChessModel) {
             else BoxWithConstraints(Modifier.padding(padding).fillMaxSize().padding(horizontal=12.dp)) {
                 val open: (Sheet)->Unit = { dialog=it }
                 if (maxWidth>650.dp && maxWidth>maxHeight) {
+                    val boardWidth = minOf(maxWidth*.53f,(maxHeight-98.dp).coerceAtLeast(170.dp))
                     Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
-                        BoardPanel(vm,Modifier.width(minOf(maxWidth*.53f,(maxHeight-98.dp).coerceAtLeast(170.dp))))
+                        BoardPanel(vm,Modifier.width(boardWidth))
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                             Header(vm,open)
