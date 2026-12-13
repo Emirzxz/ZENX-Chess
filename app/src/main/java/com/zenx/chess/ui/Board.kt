@@ -23,9 +23,9 @@ import kotlin.math.tanh
 
 private val light = Color(0xffe1ead7)
 private val dark = Color(0xff588373)
-private val pieces = "KQRBNPkqrbnp".zip(listOf(R.drawable.wk,R.drawable.wq,R.drawable.wr,R.drawable.wb,
+private val pieces = "KQRBNPkqrbnp".toList().zip(listOf(R.drawable.wk,R.drawable.wq,R.drawable.wr,R.drawable.wb,
     R.drawable.wn,R.drawable.wp,R.drawable.bk,R.drawable.bq,R.drawable.br,R.drawable.bb,R.drawable.bn,R.drawable.bp)).toMap()
-private val names = "kqrbnp".zip(listOf("king","queen","rook","bishop","knight","pawn")).toMap()
+private val names = "kqrbnp".toList().zip(listOf("king","queen","rook","bishop","knight","pawn")).toMap()
 
 @Composable
 fun Piece(c: Char, modifier: Modifier) {
