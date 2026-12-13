@@ -1,0 +1,50 @@
+name: Android
+on:
+  push:
+    branches: [main, 'arena/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-java@v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3.2.2
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4.4.2
+      - name: Verify official Stockfish archives and prepare corresponding source
+        run: |
+          bash tools/stockfish.sh linux
+          bash tools/stockfish.sh android
+          readelf -h app/src/main/jniLibs/arm64-v8a/libstockfish.so | grep AArch64
+          echo "STOCKFISH=$PWD/build/stockfish" >> "$GITHUB_ENV"
+          mkdir -p build/source
+          git archive HEAD | tar x -C build/source
+          tar xzf build/stockfish-android-arm64-universal.tar.gz -C build/source --exclude=stockfish/stockfish-android-arm64-universal
+          net=build/source/stockfish/src/nn-1a298aa575a0.nnue
+          curl -fsSL --retry 3 https://github.com/official-stockfish/networks/raw/master/nn-1a298aa575a0.nnue -o "$net"
+          echo "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2  $net" | sha256sum -c -
+          tar czf build/corresponding-source.tar.gz -C build/source .
+      - name: Test rules and UCI, assemble debug APK
+        run: ./gradlew --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug
+      - name: Check packaged executable
+        run: unzip -p app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libstockfish.so | cmp - app/src/main/jniLibs/arm64-v8a/libstockfish.so
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: ZENX-Chess-arm64-debug
+          if-no-files-found: error
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            build/corresponding-source.tar.gz
+      - if: failure()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: test-reports
+          path: app/build/reports
+          if-no-files-found: ignore
