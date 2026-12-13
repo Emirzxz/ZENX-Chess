@@ -73,6 +73,7 @@ class ChessModel(app: Application) : AndroidViewModel(app) {
     }
     fun restart() { engine.restart(); refresh() }
     fun change(next: Session) {
+        if (state.mode!=next.mode && next.mode==Mode.LOCAL) engine.restart()
         state=next
         deselect()
         save("")

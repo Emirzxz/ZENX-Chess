@@ -26,9 +26,24 @@ class ChessTest {
         check(Pgn.read("1.Nf3 Nf6 2.Ng1 Ng8 3.Nf3 Nf6 4.Ng1 Ng8").repetition)
         check(Pgn.read("1.e4 a6 2.e5 d5 3.exd6").position.board[index("d5")]=='.')
         check(runCatching { Pgn.read("1.e5") }.isFailure)
+        val custom = Pgn.read("""[FEN "7k/8/8/8/8/8/1p6/7K b - - 0 28"]
+            28... b1=Q+ *""")
+        check(custom.label(0)=="28... b1=Q+")
+        check(Pgn.read(Pgn.write(custom)).position.fen==custom.position.fen)
+        val opening = Pgn.read("1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 5.O-O")
+        check(opening.position.board.substring(4,8)==".RK.")
+        val previous = opening.copy(cursor=8)
+        check(previous.copy(cursor=9).position===opening.position)
+        val branch = previous.play(previous.position.legal.first { it.uci=="d2d3" })
+        check(branch.line.last().san=="d3" && opening.line.last().san=="O-O")
+        val stale = Game(Position.parse("7k/5K2/6Q1/8/8/8/8/8 b - - 0 1"))
+        check(stale.status=="Stalemate")
     }
     @Test fun realUci() {
-        val path = System.getenv("STOCKFISH") ?: return
+        val path = System.getenv("STOCKFISH") ?: run {
+            check(System.getenv("GITHUB_ACTIONS")!="true") { "Missing CI Stockfish executable" }
+            return
+        }
         Stockfish(path).use { engine ->
             for (i in 0..1) {
                 val done = CountDownLatch(1)

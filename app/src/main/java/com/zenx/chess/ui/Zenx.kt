@@ -20,6 +20,8 @@ import com.zenx.chess.ChessModel
 import com.zenx.chess.R
 import com.zenx.chess.chess.*
 import com.zenx.chess.data.Mode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val Mint = Color(0xff65e6a3)
 val Muted = Color(0xffa0b2ad)
@@ -123,6 +125,10 @@ private fun Controls(vm: ChessModel, open: (Sheet)->Unit) {
     if (s.mode==Mode.BOT && vm.reviewing && vm.opponent) {
         Button({vm.resumePlay()}) { Text("Resume Stockfish from here") }
     }
+    if (g.outcome!="*" && g.position.legal.isNotEmpty() && !g.position.insufficient) {
+        TextButton({vm.change(s.copy(game=Game(g.position),mode=Mode.STUDY,enabled=true))},
+            enabled=g.position.half<100) { Text("Analyze as new position") }
+    }
     if (s.mode!=Mode.LOCAL) EnginePanel(vm,open)
     else TextButton({vm.change(s.copy(mode=Mode.STUDY,enabled=true))}) { Text("Analyze position") }
     Spacer(Modifier.height(16.dp))
@@ -162,17 +168,19 @@ private fun EnginePanel(vm: ChessModel, open: (Sheet)->Unit) {
                 Spacer(Modifier.weight(1f))
                 TextButton({vm.play(best)}) { Text("Play move") }
             }
-            for (line in a.lines) {
-                val san=remember(pos,line.moves) {
-                    var p=pos
-                    buildList {
-                        for (move in line.moves.take(16)) {
-                            val m=p.legal.find { it.uci==move } ?: break
-                            val next=p.play(m)
-                            add(p.san(m,next))
-                            p=next
-                        }
-                    }.joinToString("  ")
+            for (line in a.lines) key(pos,line.rank) {
+                val san by produceState("",pos,line.moves) {
+                    value = withContext(Dispatchers.Default) {
+                        var p=pos
+                        buildList {
+                            for (move in line.moves.take(16)) {
+                                val m=p.legal.find { it.uci==move } ?: break
+                                val next=p.play(m)
+                                add(p.san(m,next))
+                                p=next
+                            }
+                        }.joinToString("  ")
+                    }
                 }
                 Row(Modifier.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(line.score,Modifier.widthIn(min=62.dp).background(Color(0xff243a32),RoundedCornerShape(5.dp)).padding(5.dp),

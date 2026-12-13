@@ -10,15 +10,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4.2.2
-      - uses: actions/setup-java@v4.7.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
       - name: Set up Android SDK on the hosted runner
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' || { echo '::error::Android SDK installation failed'; exit 1; }
-      - uses: gradle/actions/setup-gradle@v4.4.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
       - name: Verify official Stockfish archives and prepare corresponding source
         run: |
           bash tools/stockfish.sh linux
@@ -36,12 +40,17 @@ jobs:
         shell: bash
         run: |
           ./gradlew --stacktrace --console=plain :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee build/gradle.log || {
-            grep -E '^e: |error: |^> |^\* What went wrong|FAILED|^Build file|^Caused by:' build/gradle.log | head -25 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -E '^e: |error: |^> [^T]|^\* What went wrong|FAILED|^Build file|^Caused by:' build/gradle.log | head -10 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
-      - name: Check packaged executable
-        run: unzip -p app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libstockfish.so | cmp - app/src/main/jniLibs/arm64-v8a/libstockfish.so
-      - uses: actions/upload-artifact@v4.6.2
+      - name: Verify APK signature and play mate in one with the packaged ARM64 engine
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+          unzip -p app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libstockfish.so | cmp - app/src/main/jniLibs/arm64-v8a/libstockfish.so
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user
+          timeout 90 python3 tools/check-android-engine.py || { echo '::error::ARM64 UCI smoke test failed'; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ZENX-Chess-arm64-debug
           if-no-files-found: error
@@ -49,7 +58,7 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             build/corresponding-source.tar.gz
       - if: failure()
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports
           path: app/build/reports

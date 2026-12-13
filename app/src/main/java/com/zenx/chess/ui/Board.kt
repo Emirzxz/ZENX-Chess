@@ -45,12 +45,15 @@ fun BoardPanel(vm: ChessModel, modifier: Modifier) {
             fun x(i: Int) = if (s.flipped) 7-i%8 else i%8
             fun y(i: Int) = if (s.flipped) i/8 else 7-i/8
             val last = g.last
+            var previous by remember { mutableStateOf(g) }
             val travel = remember { Animatable(1f) }
-            LaunchedEffect(g.cursor,last) {
-                if (last!=null) {
+            LaunchedEffect(g) {
+                val forward = g.cursor==previous.cursor+1 && g.start===previous.start
+                previous=g
+                if (forward && last!=null) {
                     travel.snapTo(0f)
                     travel.animateTo(1f,tween(175))
-                }
+                } else travel.snapTo(1f)
             }
             for (i in 0..63) {
                 val cell = p.board[i]

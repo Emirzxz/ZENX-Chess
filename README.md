@@ -1,1 +1,52 @@
-# ZENX-Chess
+# ZENX Chess
+
+Offline Android chessboard and analysis workspace. Kotlin, Jetpack Compose, Material 3 and **Stockfish 19** over UCI. Android 8.0+ (API 26), target/compile SDK 36, **arm64-v8a only**. No account, Internet permission, external storage permission or remote analysis service.
+
+## Get the debug APK
+
+1. Open [Actions → Android](https://github.com/Emirzxz/ZENX-Chess/actions/workflows/android.yml), select the latest successful run on the desired branch and download **ZENX-Chess-arm64-debug** while signed in. Pushes to `main` and `arena/**` trigger builds. Once the workflow exists on the default branch, **Run workflow** also works.
+2. Extract the artifact. Install `app/build/outputs/apk/debug/app-debug.apk` on a 64-bit ARM device (`adb install -r path/to/app-debug.apk`). `build/corresponding-source.tar.gz` contains the accompanying source. Keep it with the APK when redistributing.
+3. This is a debug build, not Play Store signing. CI debug keys may differ across runners. Export games before uninstalling an older build to resolve a signature mismatch. Uninstalling removes private saves.
+
+## Play and study
+
+- Tap a piece, then a highlighted destination. Choose a promotion when prompted. The arrows step through individual plies; the end buttons jump to the beginning/end. Tap SAN in **Moves** to revisit a position. Making a different move replaces the redo line. The vertical arrows flip the board.
+- Tap the mode name to analyze, play either color against the engine (skill 0–20), or pass the device between two players. Use the current position or start over. Undo into a computer turn pauses automatic replies so you can go back again, redo, or resume there.
+- **Analysis** searches the current board automatically. Positive scores favor White. The light fraction is a nonlinear indication of advantage, not a win probability. `M` means mate. Scroll PVs horizontally (first 16 plies in SAN), or play the recommended move. Settings control depth, time per position (the first limit wins), number of lines and opponent skill. Analysis uses full strength independent of opponent skill.
+- The current timeline, cursor and settings autosave privately. **⋮ → Save game** creates a separate dated snapshot. Open/delete snapshots under **Saved games**. **Import / export** accepts text or a file and exports via Android’s document picker. Choose PGN for moves to the current cursor, FEN for the displayed position.
+- Standard chess only. Single-game mainline SAN PGN including FEN starts, up to 200,000 characters / 2,048 plies on import. Comments, annotations, variations and descriptive headers are not preserved. FEN uses six fields. Repetition and the 50-move rule are adjudicated automatically rather than requiring a claim. There is no clock or online play.
+
+## Build
+
+Linux or macOS with Bash, curl, shasum, tar, JDK 17 and the Android SDK. Set `ANDROID_HOME` (or `sdk.dir` in `local.properties`). Use the checked-in Gradle 8.11.1 wrapper; Android Gradle Plugin 8.10.1 and Kotlin 2.1.21 are pinned.
+
+```sh
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+./gradlew :app:assembleDebug
+```
+
+First build requires network access for Gradle, Google Maven, Maven Central and GitHub releases. `preBuild` runs `tools/stockfish.sh android`, verifies the official archive against its pinned SHA-256 on every build, then extracts the unchanged executable to the ignored `app/src/main/jniLibs/arm64-v8a/libstockfish.so`. The `.so` filename is for Android packaging; this is a standalone executable, **not** a JNI library. Legacy extraction and no stripping allow execution directly from `nativeLibraryDir`, never a writable download directory. If building without GitHub access, place the verified original `stockfish-android-arm64-universal.tar.gz` in `build/` before building.
+
+## Verification
+
+```sh
+# Linux x86_64: include real UCI integration tests
+bash tools/stockfish.sh linux
+STOCKFISH="$PWD/build/stockfish" ./gradlew :app:testDebugUnitTest :app:assembleDebug
+# Requires qemu-aarch64 and Python 3
+timeout 90 python3 tools/check-android-engine.py
+```
+
+Set `STOCKFISH` to a compatible host executable elsewhere. Without it the UCI test returns early locally; CI requires it. Tests cover reference perft counts, special moves, FEN, PGN, timeline branching, draws, mate, evaluation perspective, multiple PVs and engine restart. CI also checks the signature, compares the APK's executable byte-for-byte to the verified binary and runs a UCI mate-in-one against that executable using QEMU. QEMU is not an Android device test.
+
+Before release, test on real ARM64 devices including API 26 and a modern 16 KB page device: verify startup, selection and promotion, switching sides, scrolling, landscape, save/relaunch, file picker round trips, background/foreground and CPU use. If the engine cannot launch, try **⋮ → Engine settings → Restart engine** or switch to local play. The app does not fabricate scores or moves.
+
+## Architecture and licensing
+
+- `chess/`: immutable board positions, legal move generation, check detection, FEN, SAN, PGN and branching game timeline.
+- `engine/`: one process and serialized I/O worker. `uci`/`isready` handshake, bounded search, stale request cancellation, `stop`/`bestmove` synchronization, throttled updates, one engine thread and 16 MiB hash (NNUE needs additional memory). The child shuts down on background and is recreated on demand.
+- `ChessModel.kt`, `data/`: lifecycle, mode selection, engine results, app-private snapshots and document I/O. `ui/`: responsive board, controls, history, engine lines and dialogs.
+
+ZENX Chess is licensed under [GPL-3.0](LICENSE), without warranty. See [notices](app/src/main/assets/NOTICE), [Stockfish authors](app/src/main/assets/AUTHORS) and **About & licenses**. Stockfish © 2004–2026 the Stockfish developers, GPL-3.0-or-later. [Official release sf_19](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19), [source commit edb0d9d](https://github.com/official-stockfish/Stockfish/tree/edb0d9db6731067ec50ce619ff372b463bc4dd5d). Stockfish is unmodified. No engine executable or NNUE weights are checked into Git.
+
+CI packages the app source, upstream release source, scripts, notices and verified `nn-1a298aa575a0.nnue` from [official-stockfish/networks](https://github.com/official-stockfish/networks). To build the engine separately on Linux, follow [upstream Android compilation](https://github.com/official-stockfish/Stockfish/blob/sf_19/.github/workflows/arm_compilation.yml): install QEMU user emulation, put NDK r27c LLVM binaries on PATH, then from `stockfish/src` run `LDFLAGS='-static -Wno-unused-command-line-argument' make -j4 profile-build ARCH=arm64-universal COMP=ndk RUN_PREFIX=qemu-aarch64` followed by `make strip ARCH=arm64-universal COMP=ndk`. Do not substitute this local build for the verified release in the packaging step.

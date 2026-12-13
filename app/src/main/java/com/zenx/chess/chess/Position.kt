@@ -20,6 +20,7 @@ class Position private constructor(
         private val jumps = intArrayOf(6,-6,10,-10,15,-15,17,-17)
         private val corners = mapOf(0 to 'Q', 7 to 'K', 56 to 'q', 63 to 'k')
         fun parse(fen: String = START): Position {
+            require(fen.length <= 256)
             val fields = fen.trim().split(Regex("\\s+"))
             require(fields.size == 6 && fields[1] in listOf("w", "b"))
             val rows = fields[0].split('/')
@@ -45,7 +46,7 @@ class Position private constructor(
                 }
             }
             val pos = Position(b,w,r,e,fields[4].toInt(),fields[5].toInt())
-            require(pos.half in 0..10000 && pos.number in 1..1000000 && !pos.checked(!w))
+            require(pos.half in 0..10000 && pos.number in 1..100000 && !pos.checked(!w))
             return pos
         }
     }

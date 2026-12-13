@@ -18,7 +18,7 @@ object Pgn {
             appendLine()
         }
     }
-    private val tag = Regex("""\[(\w+)\s+"((?:[^"\\]|\\.)*)"\s*]""")
+    private val tag = Regex("""\[(\w+)\s+"((?:[^"\\]|\\.)*+)"\s*]""")
     private val result = setOf("*","1-0","0-1","1/2-1/2")
     private fun clean(token: String) = token.trimEnd('!', '?', '+', '#').replace('0','O')
 
@@ -48,7 +48,11 @@ object Pgn {
             if (token in result) { end=token; continue }
             require(game.cursor<2048)
             val p = game.position
-            val move = p.legal.singleOrNull { clean(p.san(it)) == clean(token) }
+            val san = clean(token)
+            val move = p.legal.singleOrNull {
+                // Reject unrelated destinations before calculating SAN and check status.
+                (san.startsWith("O-") || square(it.to) in san) && clean(p.san(it)) == san
+            }
                 ?: error("Illegal move at ply ${game.cursor+1}")
             game = game.play(move)
         }
