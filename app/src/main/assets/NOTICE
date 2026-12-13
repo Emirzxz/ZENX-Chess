@@ -1,0 +1,12 @@
+ZENX Chess © 2026 ZENX Chess contributors
+GNU General Public License v3.0. No warranty.
+
+Stockfish 19 © 2004–2026 the Stockfish developers (see AUTHORS), GPL v3 or later. Unmodified official Android ARM64 universal executable with embedded NNUE. Stockfish is a separate process controlled via UCI. No endorsement implied.
+https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+
+Corresponding source, including Stockfish and its network, is distributed alongside the APK as corresponding-source.tar.gz.
+https://github.com/Emirzxz/ZENX-Chess
+
+Chess piece artwork: Cburnett, Wikimedia Commons (Chess Pieces SVG), GPL v2 or later, used under GPL v3. PNGs from chessboard.js, wikipedia set.
+https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces
+https://github.com/oakmac/chessboardjs
